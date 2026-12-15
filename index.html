@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#5b419b" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="星光乐园" />
+<title>星星的奇幻大世界 · 星光乐园 v19</title>
+<link rel="icon" sizes="192x192" href="./unicorn-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./unicorn-180.png">
+<link rel="manifest" href="./manifest.webmanifest">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #1a162b;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    #gameWrapper {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    #threeContainer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #threeContainer:active { cursor: grabbing; }
+    #threeContainer canvas { display: block; width: 100%; height: 100%; }
+
+    #floatLayer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 16;
+    }
+
+    .float-toast {
+      position: absolute;
+      left: 50%;
+      top: 38%;
+      transform: translate(-50%, 0);
+      background: rgba(32, 22, 54, 0.92);
+      color: #fff9db;
+      border: 2.5px solid #ffd43b;
+      border-radius: 999px;
+      padding: 7px 15px;
+      font-size: 13.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+      animation: floatUp 1.75s ease-out forwards;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, 12px) scale(0.85); }
+      15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      80% { opacity: 1; transform: translate(-50%, -42px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -64px) scale(0.95); }
+    }
+
+    /* 互动对话气泡（靠右上角悬浮，绝不遮挡人物与餐桌画面） */
+    .dialog-banner {
+      position: absolute;
+      right: 14px;
+      left: auto;
+      transform: none;
+      width: min(310px, 78vw);
+      background: rgba(255, 253, 246, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2.5px solid #ff922b;
+      border-radius: 18px;
+      padding: 8px 12px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+      z-index: 24;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      animation: popIn 0.22s ease-out;
+    }
+
+    .dialog-banner.show { display: flex; }
+    #chefDialog { top: max(62px, calc(env(safe-area-inset-top) + 56px)); }
+    #petBegDialog {
+      top: max(62px, calc(env(safe-area-inset-top) + 56px));
+      border-color: #f06595;
+      background: rgba(255, 245, 249, 0.95);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-8px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .dialog-msg { font-size: 12.5px; font-weight: 800; color: #5c3a21; line-height: 1.35; flex: 1; }
+    .dialog-btn {
+      border: none;
+      border-radius: 13px;
+      padding: 8px 12px;
+      background: linear-gradient(135deg, #ffd43b, #f08c00);
+      color: #5c3a00;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 3px 0 #d9480f;
+    }
+    .dialog-btn.pink { background: linear-gradient(135deg, #ff85a1, #e64980); color: #fff; box-shadow: 0 3px 0 #a61e4d; }
+    .dialog-btn:active { transform: translateY(2px); }
+
+    /* 手机扫码付钱特效条 */
+    #payAnimBanner {
+      position: absolute;
+      top: 46%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 3px solid #38d9a9;
+      border-radius: 22px;
+      padding: 12px 20px;
+      color: #e6fcf5;
+      font-size: 15px;
+      font-weight: 900;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 50;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    #payAnimBanner.show { display: flex; }
+
+    /* 顶部状态栏 HUD */
+    #topHud {
+      position: absolute;
+      top: max(8px, env(safe-area-inset-top));
+      left: 8px;
+      right: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .hud-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
+    .hud-left { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+    .hud-pill {
+      background: rgba(255, 252, 240, 0.94);
+      border: 2.5px solid #ffb703;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #5c3a21;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+    .hud-pill.money { background: linear-gradient(135deg, #fff6cc, #ffe066); border-color: #f59f00; color: #7c4a00; }
+    .hud-pill.held { background: linear-gradient(135deg, #eef9ff, #d0ebff); border-color: #339af0; color: #1864ab; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; }
+
+    .hud-tools { display: flex; gap: 4px; pointer-events: auto; flex-wrap: wrap; }
+
+    .tool-btn {
+      height: 34px;
+      min-width: 34px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      background: linear-gradient(135deg, #ff922b, #f76707);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);
+      cursor: pointer;
+    }
+    .tool-btn.backpack-btn { background: linear-gradient(135deg, #ff6b9d, #e64980); padding: 0 10px; font-size: 12px; }
+    .tool-btn.phone-btn { background: linear-gradient(135deg, #339af0, #1c7ed6); padding: 0 9px; font-size: 12px; }
+    .tool-btn.music-btn { background: linear-gradient(135deg, #be4bdb, #9c36b5); }
+    .tool-btn.party-btn { background: linear-gradient(135deg, #ff6b6b, #fcc419); }
+    .tool-btn.off { background: linear-gradient(135deg, #868e96, #495057); }
+    .tool-btn:active { transform: scale(0.9); }
+
+    #hintBanner {
+      position: fixed;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 251, 242, 0.93);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #5c3a21;
+      border: 2px solid rgba(255, 192, 67, 0.94);
+      border-radius: 999px;
+      padding: 5px 15px;
+      font-size: 11.5px;
+      font-weight: 800;
+      text-align: center;
+      max-width: min(410px, 42vw);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 4px 12px rgba(92, 58, 33, 0.16);
+      line-height: 1.3;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* 顶部设置折叠菜单容器（收拢低频按钮，让右上角清爽留白！P1-7） */
+    .more-menu-wrap { position: relative; display: flex; align-items: center; }
+    .tool-btn.more-btn { background: linear-gradient(135deg, #fff8eb, #f5e6cc); color: #5c3a21; border-color: #f0b429; padding: 0 11px; font-size: 12px; }
+    #moreToolsPopover {
+      position: absolute;
+      top: 40px;
+      right: 0;
+      background: rgba(255, 252, 244, 0.96);
+      border: 2px solid #f0b429;
+      border-radius: 16px;
+      padding: 7px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 10px 26px rgba(60, 36, 18, 0.22);
+      z-index: 35;
+      min-width: 112px;
+    }
+    #moreToolsPopover.open { display: flex; }
+    #moreToolsPopover .tool-btn { width: 100%; justify-content: flex-start; padding: 0 10px; font-size: 12px; height: 32px; }
+
+    /* 右上角轻盈紧凑视角控制条（统一暖奶油+深棕矢量线稿，零压迫感！P1-7） */
+    #camControls {
+      position: absolute;
+      right: 10px;
+      top: max(50px, calc(env(safe-area-inset-top) + 46px));
+      display: flex;
+      flex-direction: row;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 251, 242, 0.86);
+      border: 1.5px solid rgba(240, 180, 41, 0.78);
+      box-shadow: 0 3px 10px rgba(92, 58, 33, 0.14);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 22;
+      pointer-events: auto;
+    }
+    .cam-mini-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: #5c3a21;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .cam-mini-btn:hover { background: rgba(255, 192, 67, 0.28); }
+
+    /* 统一纯白高对比度 SVG 矢量图标样式 */
+    .ui-svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
+    .ui-svg-sm { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
+
+    /* 统一全屏动森/蛋仔果冻描边与投影厚度 (P1-6) */
+    .dpad-btn {
+      background: linear-gradient(180deg, rgba(255,253,248,0.94), rgba(242,232,216,0.92)) !important;
+      border: 2.5px solid #ffffff !important;
+      color: #6b4c35 !important;
+      box-shadow: 0 4px 0 rgba(120, 82, 48, 0.24), 0 6px 14px rgba(80, 52, 28, 0.16) !important;
+    }
+    .pill, .tool-btn {
+      border: 2.5px solid rgba(255, 255, 255, 0.96) !important;
+      box-shadow: 0 3px 0 rgba(110, 74, 42, 0.20), 0 5px 12px rgba(70, 45, 25, 0.14) !important;
+    }
+
+    /* 蛋仔/任天堂级主次分级操作区：大圆跳跃键 + 大圆起飞键 + 精简交互副键 + 折叠姿态胶囊 (P1-6) */
+    #flightControls {
+      position: absolute;
+      right: 14px;
+      bottom: max(124px, calc(env(safe-area-inset-bottom) + 116px));
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+      z-index: 26;
+      pointer-events: auto;
+    }
+    .flight-btn {
+      height: 38px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 2.5px solid rgba(255, 255, 255, 0.98);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      box-shadow: 0 4px 0 rgba(120, 52, 74, 0.26), 0 6px 14px rgba(80, 45, 35, 0.20);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .flight-btn:active, .flight-btn.active { transform: scale(0.92); filter: brightness(1.06); }
+    .flight-btn.toggled { box-shadow: 0 0 0 3px #fff, 0 0 14px #ffd43b; }
+    .btn-fly-toggle {
+      width: 56px; height: 56px; padding: 0; flex-direction: column; gap: 1px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #ff7ea5, #e64980);
+      font-size: 11px;
+    }
+    .btn-fly-toggle.flying { background: linear-gradient(180deg, #ffd43b, #f08c00); color: #5c3a00; }
+    .btn-fly-up { background: linear-gradient(180deg, #4dabf7, #1c7ed6); display: none; }
+    .btn-fly-down { background: linear-gradient(180deg, #38d9a9, #0ca678); display: none; }
+    #flightControls.flying-active .btn-fly-up,
+    #flightControls.flying-active .btn-fly-down { display: flex; }
+
+    .actions-grid {
+      display: flex !important;
+      align-items: flex-end !important;
+      gap: 8px !important;
+      pointer-events: auto;
+      position: relative;
+    }
+    .sub-actions-cluster {
+      display: grid;
+      grid-template-columns: repeat(3, 46px);
+      gap: 6px;
+      align-items: end;
+    }
+    .act-btn {
+      width: 46px; height: 46px;
+      border-radius: 15px !important;
+      border: 2.5px solid rgba(255, 255, 255, 0.98) !important;
+      box-shadow: 0 4px 0 rgba(95, 58, 30, 0.24), 0 6px 12px rgba(70, 42, 20, 0.18) !important;
+    }
+    .act-btn .lbl { font-size: 9.5px; margin-top: 1px; }
+    .act-btn.hero-jump {
+      width: 68px !important; height: 68px !important;
+      border-radius: 50% !important;
+      border: 3px solid #ffffff !important;
+      box-shadow: 0 5px 0 rgba(48, 72, 168, 0.34), 0 8px 18px rgba(48, 72, 168, 0.28) !important;
+    }
+    .act-btn.hero-jump .ui-svg { width: 24px; height: 24px; }
+    .act-btn.hero-jump .lbl { font-size: 12px; font-weight: 900; }
+    .pose-wrap { position: relative; }
+    .btn-pose-toggle { background: linear-gradient(180deg, #5c9ce6, #2b6cb0); }
+    #posePopover {
+      position: absolute; bottom: 54px; right: 0;
+      display: none; flex-direction: row; gap: 6px;
+      background: rgba(255, 252, 245, 0.96);
+      border: 2.5px solid #ffffff; border-radius: 18px;
+      padding: 6px; box-shadow: 0 8px 22px rgba(80, 52, 28, 0.22);
+      z-index: 40;
+    }
+    #posePopover.open { display: flex; }
+    .cam-mini-btn:active { transform: scale(0.9); }
+
+    /* 底部操作面板 */
+    #controls {
+      position: absolute;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 10px;
+      right: 10px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 25;
+      gap: 8px;
+    }
+
+    .dpad { position: relative; width: 132px; height: 132px; pointer-events: auto; flex-shrink: 0; }
+    .dpad-btn {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      border: 2.5px solid rgba(255, 255, 255, 0.92);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(226, 236, 248, 0.82));
+      color: #2b2d42;
+      font-size: 16px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.26);
+      cursor: pointer;
+      line-height: 1;
+    }
+    .dpad-btn span { font-size: 9px; margin-top: 1px; color: #495057; }
+    .dpad-btn.active, .dpad-btn:active { transform: scale(0.92); background: linear-gradient(180deg, #ffe066, #fab005); color: #5c3a21; }
+    .dpad-up { top: 0; left: 44px; }
+    .dpad-down { bottom: 0; left: 44px; }
+    .dpad-left { top: 44px; left: 0; }
+    .dpad-right { top: 44px; right: 0; }
+
+    .actions-grid { display: grid; grid-template-columns: repeat(4, minmax(46px, 58px)); gap: 6px; pointer-events: auto; }
+    .act-btn {
+      height: 50px;
+      border-radius: 15px;
+      border: 2.5px solid rgba(255, 255, 255, 0.92);
+      color: #fff;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.26);
+      cursor: pointer;
+      padding: 2px;
+    }
+    .act-btn .ico { font-size: 17px; line-height: 1.1; }
+    .act-btn .lbl { font-size: 10px; line-height: 1.1; margin-top: 1px; white-space: nowrap; }
+    .act-btn:active, .act-btn.active { transform: scale(0.92); filter: brightness(1.1); }
+    .act-btn.toggled { box-shadow: 0 0 0 3px #fff, 0 0 14px #ffd43b; }
+
+    /* 上排交互主色系：统一温暖蜜桃橙珊瑚渐变 + 纯白矢量图标（高对比零刺眼！） */
+    .btn-pick   { background: linear-gradient(180deg, #ff9b54, #e86f24); }
+    .btn-put    { background: linear-gradient(180deg, #ff9b54, #e86f24); }
+    .btn-pay    { background: linear-gradient(180deg, #f59f00, #d97706); color: #ffffff; }
+    .btn-eat    { background: linear-gradient(180deg, #ff7aa2, #e64980); }
+    /* 下排姿态辅色系：统一晴空钴蓝渐变 + 纯白矢量图标 */
+    .btn-jump   { background: linear-gradient(180deg, #5c7cfa, #3b5bdb); }
+    .btn-sit    { background: linear-gradient(180deg, #5c9ce6, #2b6cb0); }
+    .btn-crouch { background: linear-gradient(180deg, #5c9ce6, #2b6cb0); }
+    .btn-prone  { background: linear-gradient(180deg, #5c9ce6, #2b6cb0); }
+
+    /* 通用弹窗 */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(18, 13, 34, 0.64);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 45;
+      padding: 12px;
+      backdrop-filter: blur(3px);
+    }
+    .modal-backdrop.open { display: flex; background: rgba(15, 12, 36, 0.65); backdrop-filter: blur(5px); }
+    #backpackModal .modal-card { max-width: 850px; width: 92vw; max-height: 88vh; }
+    #bpCatBar { display: flex; flex-wrap: wrap; overflow: visible; gap: 5px; padding-bottom: 4px; }
+    #bpCatBar::-webkit-scrollbar { display: none; }
+    #bpCatBar .sub-pill { flex-shrink: 0; font-size: 11.5px; padding: 4px 9px; }
+    #bpBody { padding-bottom: 14px; }
+    #bpCatBar .sub-pill.active[data-cat="mythic"] {
+      background: linear-gradient(135deg, #7048e8, #e64980) !important;
+      color: #fff !important; border-color: #ffd43b !important;
+      box-shadow: 0 3px 10px rgba(112, 72, 232, 0.45);
+    }
+
+    .modal-card {
+      width: min(440px, 95vw);
+      max-height: 86dvh;
+      background: #fffdf6;
+      border: 4px solid #ff922b;
+      border-radius: 24px;
+      padding: 14px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      overflow: hidden;
+    }
+    .modal-card.pink-theme { border-color: #f06595; background: #fff9fb; }
+    .modal-card.purple-theme { border-color: #ae3ec9; background: #fcf8ff; }
+    .modal-card.blue-theme { border-color: #339af0; background: #f4faff; }
+
+    .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .modal-title { font-size: 16.5px; font-weight: 900; color: #d9480f; margin: 0; }
+    .pink-theme .modal-title { color: #c2255c; }
+    .purple-theme .modal-title { color: #862e9c; }
+    .blue-theme .modal-title { color: #1864ab; }
+
+    .modal-x { width: 32px; height: 32px; border-radius: 50%; border: none; background: #f1f3f5; color: #495057; font-size: 16px; font-weight: 900; cursor: pointer; }
+
+    .tab-bar { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; }
+    .tab-btn {
+      flex: 1;
+      min-width: 66px;
+      border: 2px solid #ffd8a8;
+      background: #fff4e6;
+      color: #b34700;
+      border-radius: 12px;
+      padding: 6px 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab-btn.active { background: linear-gradient(180deg, #ff922b, #e8590c); color: #fff; border-color: #d9480f; }
+    .pink-theme .tab-btn { border-color: #fcc2d7; background: #fff0f6; color: #a61e4d; }
+    .pink-theme .tab-btn.active { background: linear-gradient(180deg, #f06595, #d6336c); color: #fff; border-color: #a61e4d; }
+
+    .sub-pill-bar { display: flex; gap: 5px; flex-wrap: wrap; }
+    .sub-pill { border: 1.5px solid #dee2e6; background: #fff; color: #495057; border-radius: 999px; padding: 4px 8px; font-size: 10.5px; font-weight: 800; cursor: pointer; }
+    .sub-pill.active { background: #f06595; color: #fff; border-color: #d6336c; }
+
+    .scroll-body { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; flex: 1; padding-right: 2px; }
+
+    .item-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .item-card {
+      background: linear-gradient(180deg, #fffdf0, #ffec99);
+      border: 2.5px solid #fab005;
+      border-radius: 16px;
+      padding: 9px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      color: #5c3a21;
+      font-weight: 800;
+      font-size: 12px;
+      box-shadow: 0 3px 0 #e67700;
+      text-align: center;
+    }
+    .item-card:active { transform: translateY(2px); }
+    .item-card.skin-card { background: linear-gradient(180deg, #ffffff, #fff0f6); border-color: #faa2c1; box-shadow: 0 3px 0 #e64980; }
+    .item-card.set-card { background: linear-gradient(180deg, #fff9db, #f3d9fa); border-color: #ae3ec9; box-shadow: 0 3px 0 #862e9c; }
+    .item-card.equipped { background: linear-gradient(180deg, #e6fcf5, #c3fae8); border-color: #12b886; box-shadow: 0 3px 0 #099268; }
+
+    .item-ico { font-size: 28px; line-height: 1.1; }
+    .item-tag { font-size: 10px; background: #fff; padding: 2px 7px; border-radius: 99px; color: #e67700; }
+    .rarity-rare { color: #1971c2; background: #e7f5ff; }
+    .rarity-epic { color: #862e9c; background: #f8f0fc; }
+    .rarity-legend { color: #d9480f; background: #fff4e6; }
+    .rarity-mythic { color: #c2255c; background: #fff0f6; border: 1px solid #f06595; }
+
+    /* 抽套装盲盒 */
+    .gacha-box-wrap { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 8px 4px; text-align: center; }
+    .gacha-stage {
+      width: 126px;
+      height: 126px;
+      border-radius: 30px;
+      background: radial-gradient(circle at 30% 30%, #fff3bf, #ff6b9d 55%, #7048e8 100%);
+      border: 4px solid #fff;
+      box-shadow: 0 12px 28px rgba(174, 62, 201, 0.42);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 56px;
+      cursor: pointer;
+      position: relative;
+    }
+    .gacha-stage.shaking { animation: gachaShake 0.45s ease-in-out infinite; }
+    @keyframes gachaShake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-14deg) scale(1.1); }
+      50% { transform: rotate(14deg) scale(1.14); }
+      75% { transform: rotate(-9deg) scale(1.06); }
+    }
+    .gacha-btns { display: flex; gap: 8px; width: 100%; }
+    .gacha-draw-btn {
+      flex: 1;
+      padding: 11px 8px;
+      border-radius: 15px;
+      border: none;
+      background: linear-gradient(135deg, #ff6b9d, #ae3ec9);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(174, 62, 201, 0.35);
+    }
+    .gacha-draw-btn.ten { background: linear-gradient(135deg, #fcc419, #f76707); color: #5c2800; }
+    .gacha-result {
+      width: 100%;
+      background: linear-gradient(180deg, #fff9db, #fff0f6);
+      border: 3px solid #ffd43b;
+      border-radius: 18px;
+      padding: 10px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .gacha-result.show { display: flex; }
+
+    /* 手机应用界面 */
+    .phone-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; padding: 4px; }
+    .phone-app {
+      background: #fff;
+      border: 2.5px solid #a5d8ff;
+      border-radius: 18px;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-weight: 900;
+      font-size: 13px;
+      color: #1864ab;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(28, 126, 214, 0.12);
+    }
+    .phone-app:active { transform: scale(0.95); }
+
+    /* 音乐列表 */
+    .music-list { display: flex; flex-direction: column; gap: 8px; }
+    .music-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      border-radius: 14px;
+      border: 2px solid #eebefa;
+      background: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      color: #5f3dc4;
+      cursor: pointer;
+    }
+    .music-item.active { background: linear-gradient(135deg, #cc5de8, #845ef7); color: #fff; border-color: #7048e8; }
+
+    /* 15关脚印电脑游戏窗口 */
+    #miniGameOverlay {
+      position: absolute;
+      top: max(48px, calc(env(safe-area-inset-top) + 42px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(385px, 95vw);
+      background: #1b2234;
+      border: 4px solid #38d9a9;
+      border-radius: 22px;
+      padding: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 22px rgba(56, 217, 169, 0.35);
+      z-index: 35;
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: auto;
+    }
+    #miniGameOverlay.open { display: flex; }
+
+    .mg-header { display: flex; align-items: center; justify-content: space-between; color: #e6fcf5; font-size: 13px; font-weight: 800; gap: 6px; }
+    .mg-score { background: #0ca678; padding: 3px 10px; border-radius: 99px; color: #fff; font-size: 12px; white-space: nowrap; }
+
+    #mgLevelSelect { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 245px; overflow-y: auto; touch-action: pan-y; }
+    .lvl-btn {
+      background: linear-gradient(180deg, #2b3654, #1f2840);
+      border: 2px solid #4dabf7;
+      border-radius: 12px;
+      padding: 7px 6px;
+      color: #fff;
+      font-weight: 800;
+      font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .lvl-btn.cleared { border-color: #ffd43b; background: linear-gradient(180deg, #2b453c, #1c312b); }
+    .lvl-btn.maze-special { border-color: #ff922b; background: linear-gradient(180deg, #4b2f24, #2f1e18); }
+
+    #mgPlayArea { display: none; flex-direction: column; gap: 6px; }
+    #miniGameCanvas { width: 100%; height: 200px; border-radius: 12px; background: #0f172a; display: block; border: 2px solid #20c997; touch-action: none; }
+
+    .mg-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .mg-tip { font-size: 11px; color: #96f2d7; font-weight: 700; flex: 1; }
+    .mg-btn { border: none; border-radius: 10px; padding: 6px 10px; font-size: 11px; font-weight: 800; cursor: pointer; color: #fff; }
+    .mg-btn.levels  { background: #339af0; }
+    .mg-btn.restart { background: #fab005; color: #4a2e00; }
+    .mg-btn.next    { background: #20c997; color: #053b2c; }
+    .mg-btn.leave   { background: #fa5252; }
+
+    @media (max-width: 390px) {
+      #flightControls { bottom: max(114px, calc(env(safe-area-inset-bottom) + 106px)); gap: 4px; }
+      .flight-btn { height: 32px; padding: 0 9px; font-size: 10.5px; }
+      .dpad { width: 118px; height: 118px; }
+      .dpad-btn { width: 40px; height: 40px; font-size: 15px; }
+      .dpad-up, .dpad-down { left: 39px; }
+      .dpad-left, .dpad-right { top: 39px; }
+      .actions-grid { grid-template-columns: repeat(4, minmax(43px, 50px)); gap: 5px; }
+      .act-btn { height: 47px; }
+      .act-btn .ico { font-size: 15px; }
+      .act-btn .lbl { font-size: 9px; }
+    }
+  </style>
+  <script type="module" crossorigin src="./assets/index-BbF8GMdy.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BxhZVVoR.css">
+</head>
+<body>
+<div id="curtain">✦ 星星的奇幻大世界 ✦<small>小橘猫和独角兽正在花园等你…</small></div>
+
+  <!-- V10 迪士尼游乐设施实时速度与上下车浮层 -->
+  <div id="rideHudBanner" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:26;background:linear-gradient(135deg,rgba(20,24,62,0.90),rgba(78,32,118,0.90));color:#fff;padding:7px 18px;border-radius:999px;border:2px solid rgba(125,211,252,0.85);box-shadow:0 8px 24px rgba(0,0,0,0.32);font-weight:800;font-size:14px;align-items:center;gap:12px;backdrop-filter:blur(6px);">
+    <span id="rideHudTitle">🎢 创极速光轮</span>
+    <span id="rideHudSpeed" style="background:rgba(56,189,248,0.30);color:#7dd3fc;padding:3px 10px;border-radius:999px;font-variant-numeric:tabular-nums;">⚡ 95 km/h</span>
+    <button id="btnRideExit" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;border:none;border-radius:999px;padding:4px 12px;font-weight:800;font-size:13px;cursor:pointer;pointer-events:auto;">下车</button>
+  </div>
+  <div id="speedLinesFx" style="display:none;position:fixed;inset:0;pointer-events:none;z-index:12;background:radial-gradient(circle at 50% 50%, rgba(0,220,255,0) 56%, rgba(56,189,248,0.16) 86%, rgba(165,243,252,0.34) 100%);"></div>
+  <!-- V11 床边自动弹出「🛌 躺下」按钮 -->
+  <button id="btnBedLieDown" style="display:none;position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:28;background:linear-gradient(135deg,#7950f2,#ae3ec9);color:#fff;border:3px solid #fff;border-radius:999px;padding:10px 26px;font-weight:900;font-size:17px;box-shadow:0 8px 26px rgba(121,80,242,0.48);cursor:pointer;pointer-events:auto;">🛌 躺下睡觉</button>
+  <!-- V11 睡眠昼夜状态条 -->
+  <div id="sleepCycleBanner" style="display:none;position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:27;background:rgba(15,23,58,0.88);color:#fff3bf;padding:7px 18px;border-radius:999px;border:2px solid rgba(255,212,59,0.75);font-weight:800;font-size:14px;backdrop-filter:blur(6px);">🌙 正在香甜入睡 · 月亮慢慢升起变圆中…</div>
+  <!-- V11 无限飞翔实时高度显示 -->
+  <div id="flightAltBadge" style="display:none;position:fixed;top:56px;left:18px;z-index:24;background:rgba(14,165,233,0.86);color:#fff;padding:6px 14px;border-radius:999px;border:2px solid rgba(255,255,255,0.8);font-weight:800;font-size:13px;font-variant-numeric:tabular-nums;">☁️ 飞行高度 12 m</div>
+  <!-- V12 神兽极速坐骑状态栏 -->
+  <div id="mythicRideHud" style="display:none;position:fixed;bottom:108px;left:50%;transform:translateX(-50%);z-index:26;background:rgba(20,16,48,0.90);color:#fff;padding:7px 14px;border-radius:20px;border:2px solid #c77dff;box-shadow:0 6px 20px rgba(112,72,232,0.38);font-size:12.5px;font-weight:800;align-items:center;gap:8px;white-space:nowrap;">
+    <span id="mythicRideName">🦄 魔法星光独角兽</span>
+    <span id="mythicRideSpd" style="background:#ffd43b;color:#2b2d42;padding:2px 8px;border-radius:10px;">⚡ 105 km/h</span>
+    <button id="skyRun">星环飞行</button>
+    <button id="btnDismountBeast" style="background:#495057;color:#fff;border:none;border-radius:12px;padding:3px 9px;font-weight:800;cursor:pointer;font-size:12px;">下神兽</button>
+  </div>
+  <!-- V12 主角真人语音字幕气泡 -->
+  <div id="voiceBubble" style="display:none;position:fixed;top:48px;left:50%;transform:translateX(-50%);z-index:27;max-width:min(90vw,560px);background:rgba(255,255,255,0.96);color:#2b2d42;padding:6px 16px;border-radius:18px;border:2px solid #ff85c0;box-shadow:0 6px 20px rgba(214,51,132,0.22);font-weight:800;font-size:13px;text-align:center;white-space:nowrap;pointer-events:none;">
+    <span style="color:#d63384;margin-right:6px;">🗣️ 星星：</span><span id="voiceBubbleText"></span>
+  </div>
+
+  <div id="gameWrapper">
+    <div id="threeContainer"></div>
+    <div id="floatLayer"></div>
+
+    <!-- 厨师 / 宠物店员主动招呼对话气泡 -->
+    <div id="chefDialog" class="dialog-banner">
+      <div class="dialog-msg" id="chefDialogMsg">👨‍🍳 厨师：“小朋友你好呀！今天想吃点什么呀？”</div>
+      <button class="dialog-btn" id="chefDialogBtn">📱 选好扫码付钱</button>
+    </div>
+
+    <!-- 宠物饿肚子要饭气泡 -->
+    <div id="petBegDialog" class="dialog-banner">
+      <div class="dialog-msg" id="petBegMsg">🐱 小橘猫：“喵呜~ 主人我饿啦！想吃好吃的！”</div>
+      <button class="dialog-btn pink" id="petFeedNowBtn">🍖 喂宠物吃饭</button>
+    </div>
+
+    <!-- 手机扫码支付动作提示 -->
+    <div id="payAnimBanner">📱 正在用手机扫码支付中... 滴！💰</div>
+
+    <!-- 顶部 HUD -->
+    <div id="topHud">
+      <div class="hud-row">
+        <div class="hud-left">
+          <div class="hud-pill money">💰 ∞ 无限金币</div>
+          <div class="hud-pill held" id="heldBadge">✋ 空手</div>
+        </div>
+        <div class="hud-tools">
+          <button class="tool-btn park-btn" id="btnDisneyWarp" title="一键前往 3D 迪士尼奇幻大乐园" style="background:linear-gradient(180deg,#ff85c0,#d63384);color:#fff;">
+            <span>🏰</span>
+            <span>乐园</span>
+          </button>
+          <button class="tool-btn fw-btn" id="btnFireworks" title="燃放迪士尼城堡真实烟花大秀" style="background:linear-gradient(180deg,#ffd43b,#f76707);color:#fff;">
+            <span>🎆</span>
+            <span>烟花</span>
+          </button>
+          <button class="tool-btn" id="btnMythicQuick" title="召唤神兽坐骑" style="background:linear-gradient(180deg,#c77dff,#7048e8);color:#fff;padding:0 10px;font-size:12px;">
+            <span>🦄</span>
+            <span>神兽</span>
+          </button>
+          <button class="tool-btn voice-btn" id="btnVoiceToggle" title="开关主角真人中文语音" style="background:linear-gradient(180deg,#69db7c,#2b8a3e);color:#fff;">
+            <span id="voiceBtnIcon">🔊</span>
+            <span id="voiceBtnText">语音</span>
+          </button>
+          <button class="tool-btn weather-btn" id="btnWeather" title="切换动态天气与阳光时段" style="background:linear-gradient(180deg,#6bc5f8,#2a8ce0);color:#fff;">
+            <span id="weatherBtnIcon">☀️</span>
+            <span id="weatherBtnText">晴天</span>
+          </button>
+          <button class="tool-btn backpack-btn" id="btnBackpack" title="无限背包 / 专属套装盲盒">
+            <svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 6V4a3 3 0 0 1 6 0v2"/><path d="M8 14h8"/></svg>
+            无限背包
+          </button>
+          <button class="tool-btn phone-btn" id="btnPhone" title="打开我的智能手机">
+            <svg class="ui-svg-sm" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg>
+            手机
+          </button>
+          <div class="more-menu-wrap">
+            <button class="tool-btn more-btn" id="btnMoreMenu" title="更多设置">
+              <svg class="ui-svg-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              设置
+            </button>
+            <div id="moreToolsPopover">
+              <button class="tool-btn music-btn" id="btnMusic" title="挑选音乐">🎵 切换音乐</button>
+              <button class="tool-btn party-btn" id="btnParty" title="烟花派对">🎆 烟花派对</button>
+              <button class="tool-btn" id="btnLight" title="切换白天/夜晚">☀️ 昼夜切换</button>
+              <button class="tool-btn" id="btnSound" title="音效开关">🔊 音效开关</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="hintBanner">🌟 欢迎来到真实 3D 星星餐厅！点【🎒 无限背包】抽绝版整套盲盒、选萌宠，点【📱 手机】可随时扫码买东西！</div>
+    </div>
+
+    <!-- 右侧视角旋转控制 -->
+    <div id="camControls">
+      <button class="cam-mini-btn" id="camRotLeft" title="左转视角"><svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <button class="cam-mini-btn" id="camRotRight" title="右转视角"><svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+      <button class="cam-mini-btn" id="camZoomBtn" title="近/中/远视角"><svg class="ui-svg-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+      <button class="cam-mini-btn" id="camResetBtn" title="视角回正"><svg class="ui-svg-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+    </div>
+
+    <!-- 15关脚印电脑小游戏窗口（含5层进阶迷宫） -->
+    <div id="miniGameOverlay">
+      <div class="mg-header">
+        <span id="mgTitleText">🖥️ 脚印感应闯关电脑 (15关)</span>
+        <span class="mg-score" id="mgScoreText">选一关玩吧！</span>
+      </div>
+      <div id="mgLevelSelect"></div>
+      <div id="mgPlayArea">
+        <canvas id="miniGameCanvas" width="350" height="200"></canvas>
+      </div>
+      <div class="mg-footer">
+        <span class="mg-tip" id="mgTipText">普通关慢悠悠超简单，迷宫有5层高难度挑战！</span>
+        <div style="display:flex; gap:5px;">
+          <button class="mg-btn levels" id="mgLevelsBtn" style="display:none;">选关</button>
+          <button class="mg-btn restart" id="mgRestartBtn" style="display:none;">重玩</button>
+          <button class="mg-btn next" id="mgNextBtn" style="display:none;">下一关</button>
+          <button class="mg-btn leave" id="mgLeaveBtn">离开垫子</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 餐厅 & 宠物店点餐购买弹窗 -->
+    <div id="menuModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title" id="menuTitle">📱 手机扫码点餐 &amp; 宠物店</h3>
+          <button class="modal-x" id="menuCloseBtn">✕</button>
+        </div>
+        <div class="tab-bar" id="menuTabs"></div>
+        <div class="scroll-body">
+          <div class="item-grid" id="menuList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 无限背包 + 商店 + 专属不重复套装盲盒弹窗 -->
+    <div id="backpackModal" class="modal-backdrop">
+      <div class="modal-card pink-theme">
+        <div class="modal-header">
+          <h3 class="modal-title" id="bpTitle">🎒 无限魔法背包 · 全部道具与神兽</h3>
+          <button class="modal-x" id="bpCloseBtn">✕</button>
+        </div>
+        <div class="tab-bar" id="bpMainTabs">
+          <button class="tab-btn active" data-bptab="wardrobe">🎒 我的无限背包</button>
+          <button class="tab-btn" data-bptab="shop">🛍️ 无限商店</button>
+          <button class="tab-btn" data-bptab="gacha">🎁 绝版套装盲盒</button>
+        </div>
+        <div class="sub-pill-bar" id="bpCatBar">
+          <button class="sub-pill active" data-cat="sets">✨ 盲盒套装</button>
+          <button class="sub-pill" data-cat="mythic" style="background:linear-gradient(135deg,#f3d9fa,#d0ebff);color:#5f3dc4;border-color:#b197fc;">🦄 神兽坐骑</button>
+          <button class="sub-pill" data-cat="outfit">👗 裙子</button>
+          <button class="sub-pill" data-cat="head">👑 头饰</button>
+          <button class="sub-pill" data-cat="back">🪽 背饰翅膀</button>
+          <button class="sub-pill" data-cat="shoes">👟 漂亮鞋</button>
+          <button class="sub-pill" data-cat="trail">💨 脚步特效</button>
+          <button class="sub-pill" data-cat="mount">🛸 飞船</button>
+          <button class="sub-pill" data-cat="pet">🐾 真实萌宠</button>
+          <button class="sub-pill" data-cat="items">🧸 萌宠粮仓</button>
+        </div>
+        <div class="scroll-body" id="bpBody"></div>
+      </div>
+    </div>
+
+    <!-- 我的智能手机弹窗 -->
+    <div id="phoneModal" class="modal-backdrop">
+      <div class="modal-card blue-theme">
+        <div class="modal-header">
+          <h3 class="modal-title">📱 我的星星智能手机</h3>
+          <button class="modal-x" id="phoneCloseBtn">✕</button>
+        </div>
+        <div style="font-size:12px; color:#1864ab; font-weight:800; text-align:center;">无限金币钱包已绑定 · 随时随地扫码支付！</div>
+        <div class="phone-grid">
+          <button class="phone-app" id="phOrderFood"><span style="font-size:30px;">🍜</span><span>手机外卖点餐</span></button>
+          <button class="phone-app" id="phPetShop"><span style="font-size:30px;">🐾</span><span>萌宠用品商店</span></button>
+          <button class="phone-app" id="phGacha"><span style="font-size:30px;">🎁</span><span>抽绝版套装盲盒</span></button>
+          <button class="phone-app" id="phFeedPet"><span style="font-size:30px;">🍖</span><span>给萌宠喂饭</span></button>
+          <button class="phone-app" id="phMusic"><span style="font-size:30px;">🎵</span><span>手机点歌台</span></button>
+          <button class="phone-app" id="phSelfie"><span style="font-size:30px;">📸</span><span>拿手机自拍</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 挑选音乐弹窗 -->
+    <div id="musicModal" class="modal-backdrop">
+      <div class="modal-card purple-theme">
+        <div class="modal-header">
+          <h3 class="modal-title">🎵 挑选餐厅背景音乐</h3>
+          <button class="modal-x" id="musicCloseBtn">✕</button>
+        </div>
+        <div class="music-list" id="musicList"></div>
+      </div>
+    </div>
+
+    <!-- 右下角翅膀飞行与升降控制条 -->
+    <div id="flightControls">
+      <button class="flight-btn btn-fly-toggle" id="actFly"><svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg><span id="actFlyLbl">起飞</span></button>
+      <button class="flight-btn btn-fly-up" id="actFlyUp"><svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>上升</button>
+      <button class="flight-btn btn-fly-down" id="actFlyDown"><svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>下降</button>
+    </div>
+
+    <!-- 底部手机触控按键 -->
+    <div id="controls">
+      <div class="dpad">
+        <button class="dpad-btn dpad-up" data-dir="up">▲<span>往前</span></button>
+        <button class="dpad-btn dpad-down" data-dir="down">▼<span>往后</span></button>
+        <button class="dpad-btn dpad-left" data-dir="left">◀<span>往左</span></button>
+        <button class="dpad-btn dpad-right" data-dir="right">▶<span>往右</span></button>
+      </div>
+
+      <div class="actions-grid">
+        <div class="sub-actions-cluster">
+          <button class="act-btn btn-pick" id="actPick"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span><span class="lbl">拿</span></button>
+          <button class="act-btn btn-put" id="actPut"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 20h14"/></svg></span><span class="lbl">放</span></button>
+          <button class="act-btn btn-eat" id="actEat"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 3l2.6 5.4L20.5 9l-4.3 4.2 1 5.8L12 16.2 6.8 19l1-5.8L3.5 9l5.9-.6z"/></svg></span><span class="lbl">吃/玩</span></button>
+          <button class="act-btn btn-pay" id="actPay"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="lbl">付钱</span></button>
+          <div class="pose-wrap">
+            <button class="act-btn btn-pose-toggle" id="actPoseMenu"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><circle cx="12" cy="6" r="2.5"/><path d="M7 19l2-6h6l2 6"/><path d="M9 13l-2-3m8 3l2-3"/></svg></span><span class="lbl">姿态</span></button>
+            <div id="posePopover">
+              <button class="act-btn btn-sit" id="actSit"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M7 5v9h10"/><path d="M7 14v5"/><path d="M17 14v5"/></svg></span><span class="lbl">坐下</span></button>
+              <button class="act-btn btn-crouch" id="actCrouch"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 5v12"/><path d="M6 13l6 6 6-6"/></svg></span><span class="lbl">蹲下</span></button>
+              <button class="act-btn btn-prone" id="actProne"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M3 16h18"/><path d="M4 16v-4a2 2 0 0 1 2-2h11a3 3 0 0 1 3 3v3"/><circle cx="7.5" cy="9" r="1.5"/></svg></span><span class="lbl">趴下</span></button>
+            </div>
+          </div>
+        </div>
+        <button class="act-btn btn-jump hero-jump" id="actJump"><span class="ico"><svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg></span><span class="lbl">跳</span></button>
+      </div>
+    </div>
+  </div>
+</body></html>
